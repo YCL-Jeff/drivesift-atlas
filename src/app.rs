@@ -2,6 +2,7 @@
 
 use crate::classify::{self, CATS, N};
 use crate::scan::{self, Drive, Index};
+use crate::settings::{self, Lang, Settings, Theme};
 use crate::view::{self, Place, Tree};
 use crate::lang::{self, t};
 use crate::{demo, dup, tr, view::FileQuery};
@@ -21,7 +22,9 @@ pub struct Start {
     pub cat: Option<usize>,
     pub tab: usize,
     pub demo: bool,
-    pub theme: Option<String>,
+    pub theme: Option<Theme>,
+    pub show_settings: bool,
+    pub settings: Settings,
 }
 
 struct Scanning {
@@ -85,6 +88,9 @@ pub struct App {
     note: String,
     /// 模擬資料模式：不碰真實磁碟
     demo: bool,
+    settings: Settings,
+    show_settings: bool,
+    picking: Option<Receiver<Option<std::path::PathBuf>>>,
 }
 
 fn size(b: u64) -> String {
@@ -313,6 +319,35 @@ fn path_menu(resp: &egui::Response, path: &str, select: bool) {
     });
 }
 
+fn set_theme(ctx: &egui::Context, theme: Theme) {
+    ctx.set_theme(match theme {
+        Theme::Auto => egui::ThemePreference::System,
+        Theme::Light => egui::ThemePreference::Light,
+        Theme::Dark => egui::ThemePreference::Dark,
+    });
+}
+
+/// 單選：一排按鈕，選中的填滿強調色
+fn choice<T: PartialEq + Copy>(ui: &mut Ui, cur: &mut T, items: &[(T, &str)]) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for (v, label) in items {
+            let on = *cur == *v;
+            let mut text = RichText::new(*label);
+            let mut b = egui::Button::new(text.clone());
+            if on {
+                text = text.color(Color32::WHITE);
+                b = egui::Button::new(text).fill(ui.visuals().hyperlink_color);
+            }
+            let r = ui.add(b);
+            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, *label));
+            if r.clicked() {
+                *cur = *v;
+            }
+        }
+    });
+}
+
 fn segmented(ui: &mut Ui, items: &[&str], cur: &mut usize) -> bool {
     let mut changed = false;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::hover());
@@ -341,15 +376,11 @@ fn segmented(ui: &mut Ui, items: &[&str], cur: &mut usize) -> bool {
 impl App {
     pub fn new(cc: &eframe::CreationContext, start: Start) -> Self {
         style(&cc.egui_ctx);
-        match start.theme.as_deref() {
-            Some("dark") => cc.egui_ctx.set_theme(egui::Theme::Dark),
-            Some("light") => cc.egui_ctx.set_theme(egui::Theme::Light),
-            _ => {}
-        }
+        set_theme(&cc.egui_ctx, start.theme.unwrap_or(start.settings.theme));
         let drives = if start.demo { demo::drives() } else { scan::list_drives() };
         let drive_on = drives
             .iter()
-            .map(|d| if start.scan.is_empty() { !d.virtual_drive } else { start.scan.contains(&d.path) })
+            .map(|d| if start.scan.is_empty() { start.settings.drive_on(d) } else { start.scan.contains(&d.path) })
             .collect();
         let mut app = App {
             drives,
@@ -367,15 +398,18 @@ impl App {
             search: String::new(),
             comparing: None,
             dups: None,
-            dup_min: 1 << 20,
+            dup_min: start.settings.dup_min,
             risky: false,
             reach: Reach::All,
             pairs: false,
             admin: is_admin(),
             note: String::new(),
             demo: start.demo,
+            settings: start.settings,
+            show_settings: start.show_settings,
+            picking: None,
         };
-        if start.demo || !start.scan.is_empty() {
+        if start.demo || !start.scan.is_empty() || app.settings.auto_scan {
             app.start_scan();
         }
         app
@@ -522,11 +556,115 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut Ui) {
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            if ui.button(t("English", "繁體中文")).clicked() {
-                lang::toggle();
+            if ui.button(t("設定", "Settings")).clicked() {
+                self.show_settings = true;
             }
             ui.with_layout(Layout::top_down(Align::Min), |ui| self.categories(ui));
         });
+    }
+
+    /// 設定視窗：改了立即生效並儲存
+    fn settings_ui(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.picking {
+            match rx.try_recv() {
+                Ok(p) => {
+                    self.picking = None;
+                    if p.is_some() {
+                        self.settings.export = p;
+                        self.save_settings();
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.picking = None,
+                Err(_) => ctx.request_repaint_after(Duration::from_millis(100)),
+            }
+        }
+        if !self.show_settings {
+            return;
+        }
+        let old = self.settings.clone();
+        let mut close = false;
+        let modal = egui::Modal::new("settings".into()).show(ctx, |ui| {
+            ui.set_width(500.0);
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("設定", "Settings")).size(20.0).strong());
+            ui.add_space(8.0);
+            let s = &mut self.settings;
+            egui::Grid::new("grid").num_columns(2).min_col_width(150.0).spacing(Vec2::new(16.0, 14.0)).show(ui, |ui| {
+                ui.label(t("語言", "Language"));
+                let auto = t("跟隨 Windows", "Match Windows");
+                choice(ui, &mut s.lang, &[(Lang::Auto, auto), (Lang::Zh, "繁體中文"), (Lang::En, "English")]);
+                ui.end_row();
+                ui.label(t("外觀", "Appearance"));
+                choice(ui, &mut s.theme, &[(Theme::Auto, auto), (Theme::Light, t("淺色", "Light")), (Theme::Dark, t("深色", "Dark"))]);
+                ui.end_row();
+                ui.label(t("預設掃描的磁碟", "Drives to scan by default"));
+                ui.horizontal_wrapped(|ui| {
+                    for d in &self.drives {
+                        let mut on = s.drive_on(d);
+                        if check(ui, &mut on, &d.path).on_hover_text(&d.label).changed() {
+                            s.drives.insert(d.path.clone(), on);
+                        }
+                    }
+                });
+                ui.end_row();
+                ui.label(t("開啟時自動掃描", "Scan on launch"));
+                check(ui, &mut s.auto_scan, t("使用一般掃描", "Uses the normal scan"));
+                ui.end_row();
+                ui.label(t("重複檔最小大小", "Smallest duplicate"));
+                let sizes: Vec<_> = settings::DUP_SIZES.iter().map(|m| (*m, size(*m))).collect();
+                choice(ui, &mut s.dup_min, &sizes.iter().map(|(m, l)| (*m, l.as_str())).collect::<Vec<_>>());
+                ui.end_row();
+                ui.label(t("匯出位置", "Export folder"));
+                ui.vertical(|ui| {
+                    let dir = if self.demo { r"C:\Users\alex\Documents\DriveSift Atlas".into() } else { s.export_dir().display().to_string() };
+                    ui.add(egui::Label::new(muted(ui, &dir)).truncate()).on_hover_text(&dir);
+                    if ui.add_enabled(self.picking.is_none(), egui::Button::new(t("選擇資料夾…", "Choose folder…"))).clicked() {
+                        self.picking = Some(settings::pick_folder(t("選擇匯出 CSV 的資料夾", "Choose a folder for CSV exports")));
+                    }
+                });
+                ui.end_row();
+            });
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if ui.button(t("恢復預設值", "Restore defaults")).clicked() {
+                    *s = Settings::default();
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let accent = ui.visuals().hyperlink_color;
+                    let done = egui::Button::new(RichText::new(t("完成", "Done")).color(Color32::WHITE)).fill(accent);
+                    close = ui.add(done).clicked();
+                });
+            });
+        });
+        if close || (modal.should_close() && self.picking.is_none()) {
+            self.show_settings = false;
+        }
+        if old != self.settings {
+            if old.lang != self.settings.lang {
+                lang::set(self.settings.lang);
+            }
+            if old.theme != self.settings.theme {
+                set_theme(ctx, self.settings.theme);
+            }
+            if old.dup_min != self.settings.dup_min {
+                self.dup_min = self.settings.dup_min;
+            }
+            // 已有掃描結果時，不動使用者目前的磁碟篩選
+            if old.drives != self.settings.drives && self.index.is_none() && self.scanning.is_none() {
+                self.drive_on = self.drives.iter().map(|d| self.settings.drive_on(d)).collect();
+            }
+            self.save_settings();
+            ctx.request_repaint();
+        }
+    }
+
+    fn save_settings(&mut self) {
+        if self.demo {
+            return;
+        }
+        if let Err(e) = self.settings.save() {
+            self.note = tr!("設定無法儲存：{e}", "Settings could not be saved: {e}");
+        }
     }
 
     fn categories(&mut self, ui: &mut Ui) {
@@ -867,7 +1005,7 @@ impl App {
         }
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("min").selected_text(tr!("{} 以上", "{} or larger", size(self.dup_min))).width(110.0).show_ui(ui, |ui| {
-                for m in [100u64 << 10, 1 << 20, 10 << 20, 100 << 20] {
+                for m in settings::DUP_SIZES {
                     ui.selectable_value(&mut self.dup_min, m, tr!("{} 以上", "{} or larger", size(m)));
                 }
             });
@@ -998,7 +1136,11 @@ impl App {
             }
         };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.join("exports"))).unwrap_or_default();
+        if self.demo {
+            self.note = t("模擬模式不匯出檔案", "Export is off in demo mode").into();
+            return;
+        }
+        let dir = self.settings.export_dir();
         let path = dir.join(format!("{what}-{}-{now}.csv", date(now as u32)));
         self.note = match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, o)) {
             Ok(_) => {
@@ -1068,6 +1210,7 @@ fn file_row(ui: &mut Ui, ix: &Index, f: u32, indent: f32, with_dot: bool) {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.poll(ctx);
+        self.settings_ui(ctx);
         self.rebuild();
         let side = egui::Frame::new().fill(ctx.style().visuals.faint_bg_color).inner_margin(10);
         egui::SidePanel::left("cats").frame(side).exact_width(268.0).resizable(false).show_separator_line(false).show(ctx, |ui| self.sidebar(ui));

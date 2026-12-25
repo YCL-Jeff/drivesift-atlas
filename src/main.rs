@@ -7,6 +7,7 @@ mod dup;
 mod lang;
 mod mft;
 mod scan;
+mod settings;
 mod view;
 
 use eframe::egui;
@@ -15,13 +16,17 @@ use eframe::egui;
 ///   --scan C: F:           開啟後直接掃描
 ///   --report 檔案 C: F:    不開視窗，把分類統計寫入文字檔；加 --dups 一併比對重複檔
 ///   --demo                 使用虛構資料，不讀取磁碟
-///   --lang zh|en、--theme light|dark
+///   --lang zh|en、--theme light|dark   只影響這次，不改設定
+///   --settings             開啟時顯示設定
 ///   --cat 編號 --tab 編號  指定開啟時的分類與檢視
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let drives = || args.iter().filter(|a| a.len() == 2 && a.ends_with(':')).cloned().collect::<Vec<_>>();
     let opt = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
-    lang::init(opt("--lang").as_deref());
+    let demo = args.iter().any(|a| a == "--demo");
+    // 模擬模式不讀也不寫個人設定，畫面才不會出現真實路徑
+    let settings = if demo { Default::default() } else { settings::Settings::load() };
+    lang::set(opt("--lang").map_or(settings.lang, |l| settings::Lang::parse(&l)));
     if let Some(path) = opt("--report") {
         let _ = std::fs::write(path, report(&drives(), args.iter().any(|a| a == "--dups")));
         return Ok(());
@@ -30,8 +35,10 @@ fn main() -> eframe::Result {
         scan: if args.iter().any(|a| a == "--scan") { drives() } else { vec![] },
         cat: opt("--cat").and_then(|s| s.parse().ok()).filter(|c| *c < classify::N),
         tab: opt("--tab").and_then(|s| s.parse().ok()).unwrap_or(0),
-        demo: args.iter().any(|a| a == "--demo"),
-        theme: opt("--theme"),
+        demo,
+        theme: opt("--theme").map(|t| settings::Theme::parse(&t)),
+        show_settings: args.iter().any(|a| a == "--settings"),
+        settings,
     };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1080.0, 740.0]).with_min_inner_size([820.0, 520.0]).with_icon(icon()),
