@@ -26,7 +26,13 @@ A native Windows app written in Rust. Single `.exe` of about 4.5 MB: no installe
 
 ![Duplicate photos found on two drives](docs/duplicates-en.png)
 
-## Build and run
+## Download
+
+Get `drivesift-atlas.exe` from the [latest release](https://github.com/YCL-Jeff/drivesift-atlas/releases/latest) and run it. Requires 64-bit Windows 10 or 11.
+
+The file is not code-signed, so Windows SmartScreen may warn you the first time. Compare its SHA-256 with `SHA256SUMS.txt` in the release, or build it yourself.
+
+## Build from source
 
 Requires Windows 10 or 11, [Rust](https://rustup.rs) and the Visual Studio C++ Build Tools.
 
@@ -83,3 +89,7 @@ Hard links are not reported, because they take no extra space. System, app and g
 | `--dups` | With `--report`, also compare duplicates |
 | `--lang en` / `--lang zh` | Interface language |
 | `--theme light` / `--theme dark` | Override the Windows theme |
+
+## License
+
+[MIT](LICENSE). The release includes `THIRD-PARTY-LICENSES.txt` for the bundled libraries and fonts.

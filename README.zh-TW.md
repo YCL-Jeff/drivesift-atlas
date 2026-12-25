@@ -26,7 +26,13 @@
 
 ![兩個磁碟上的重複照片](docs/duplicates-zh.png)
 
-## 編譯與執行
+## 下載
+
+到[最新版本](https://github.com/YCL-Jeff/drivesift-atlas/releases/latest)下載 `drivesift-atlas.exe`，直接執行。需要 64 位元 Windows 10 或 11。
+
+程式沒有數位簽章，第一次執行時 Windows SmartScreen 可能會警告。可以用發布頁的 `SHA256SUMS.txt` 核對 SHA-256，或自行編譯。
+
+## 從原始碼編譯
 
 需要 Windows 10 或 11、[Rust](https://rustup.rs) 與 Visual Studio C++ Build Tools。
 
@@ -83,3 +89,7 @@ cargo run --release -- --demo
 | `--dups` | 搭配 `--report`，一併比對重複檔 |
 | `--lang en`／`--lang zh` | 介面語言 |
 | `--theme light`／`--theme dark` | 指定淺色或深色，不跟隨 Windows |
+
+## 授權
+
+[MIT](LICENSE)。使用到的函式庫與字型授權列在發布頁的 `THIRD-PARTY-LICENSES.txt`。

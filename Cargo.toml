@@ -2,6 +2,8 @@
 name = "drivesift-atlas"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/YCL-Jeff/drivesift-atlas"
 description = "唯讀的磁碟容量分類與重複檔分析工具"
 
 [dependencies]
