@@ -26,6 +26,12 @@ A native Windows app written in Rust. Single `.exe` of about 4.5 MB: no installe
 
 ![Duplicate photos found on two drives](docs/duplicates-en.png)
 
+### Settings
+
+![Settings page](docs/settings-en.png)
+
+Open **Settings** at the bottom left. Changes apply at once and are remembered: language, appearance, drives to scan by default, scan on launch, smallest duplicate size and the folder for CSV exports (`Documents\DriveSift Atlas` by default).
+
 ## Download
 
 Get `drivesift-atlas.exe` from the [latest release](https://github.com/YCL-Jeff/drivesift-atlas/releases/latest) and run it. Requires 64-bit Windows 10 or 11.
@@ -87,8 +93,9 @@ Hard links are not reported, because they take no extra space. System, app and g
 | `--scan C: D:` | Start scanning these drives at launch |
 | `--report out.txt C: D:` | Write a summary to a text file without opening a window |
 | `--dups` | With `--report`, also compare duplicates |
-| `--lang en` / `--lang zh` | Interface language |
-| `--theme light` / `--theme dark` | Override the Windows theme |
+| `--lang en` / `--lang zh` | Interface language, for this launch only |
+| `--theme light` / `--theme dark` | Light or dark mode, for this launch only |
+| `--settings` | Open the settings page at launch |
 
 ## License
 
@@ -123,6 +130,12 @@ Hard links are not reported, because they take no extra space. System, app and g
 #### 跨磁碟的重複檔
 
 ![兩個磁碟上的重複照片](docs/duplicates-zh.png)
+
+#### 設定
+
+![設定頁](docs/settings-zh.png)
+
+按左下角「設定」開啟，改了立即生效並會記住：語言、外觀、預設掃描的磁碟、開啟時自動掃描、重複檔最小大小，以及 CSV 匯出位置（預設為「文件」裡的 `DriveSift Atlas` 資料夾）。
 
 ### 下載
 
@@ -185,8 +198,9 @@ cargo run --release -- --demo
 | `--scan C: D:` | 開啟後直接掃描指定磁碟 |
 | `--report out.txt C: D:` | 不開視窗，把統計寫入文字檔 |
 | `--dups` | 搭配 `--report`，一併比對重複檔 |
-| `--lang en`／`--lang zh` | 介面語言 |
-| `--theme light`／`--theme dark` | 指定淺色或深色，不跟隨 Windows |
+| `--lang en`／`--lang zh` | 介面語言，只影響這次開啟 |
+| `--theme light`／`--theme dark` | 淺色或深色，只影響這次開啟 |
+| `--settings` | 開啟時顯示設定頁 |
 
 ### 授權
 
