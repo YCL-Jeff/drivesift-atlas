@@ -1,0 +1,20 @@
+[package]
+name = "drivesift-atlas"
+version = "0.1.0"
+edition = "2021"
+description = "唯讀的磁碟容量分類與重複檔分析工具"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
+blake3 = "1"
+
+[dependencies.windows-sys]
+version = "0.59"
+features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"
